@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: devops-hub
+  namespace: argocd
+spec:
+  project: devops-hub
+  source:
+    repoURL: https://github.com/mohammedfarhan2209-jpg/application-devops-pipeline.git
+    targetRevision: main
+    path: helm/go-web-app-chart
+    helm:
+      releaseName: devops-hub
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: devops-hub
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

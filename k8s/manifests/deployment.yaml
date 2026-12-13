@@ -1,22 +1,49 @@
-# This is a sample deployment manifest file for a simple web application.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: go-web-app
+  name: devops-hub
   labels:
-    app: go-web-app
+    app.kubernetes.io/name: devops-hub
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: go-web-app
+      app.kubernetes.io/name: devops-hub
   template:
     metadata:
       labels:
-        app: go-web-app
+        app.kubernetes.io/name: devops-hub
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
       containers:
-      - name: go-web-app
-        image: <docker-user-name>/go-web-app
-        ports:
-        - containerPort: 8080
+        - name: devops-hub
+          image: REPLACE_WITH_DOCKERHUB_USERNAME/devops-hub:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi

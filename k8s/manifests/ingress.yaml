@@ -1,21 +1,18 @@
-# Ingress resource for the application
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: go-web-app
-  annotations:
-    nginx.ingress.kubernetes.io/rewrite-target: /
+  name: devops-hub
 spec:
-  ingressClassName: nginx
+  ingressClassName: traefik
   rules:
-  - host: go-web-app.local
-    http:
-      paths: 
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: go-web-app
-            port:
-              number: 80
+    - host: devops-hub.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: devops-hub
+                port:
+                  number: 80
 

@@ -1,72 +1,59 @@
-# DevOpsify the go web application
+# DevOps Hub: reusable delivery pipeline
 
-The main goal of this project is to implement DevOps practices in the Go web application. The project is a simple website written in Golang. It uses the `net/http` package to serve HTTP requests.
+## Architecture
 
-DevOps practices include the following:
-
-- Creating Dockerfile (Multi-stage build)
-- Containerization
-- Continuous Integration (CI)
-- Continuous Deployment (CD)
-
-## Summary Diagram
-![image](https://github.com/user-attachments/assets/45f4ef12-c5b5-4247-9d43-356b5dfb671b)
-
-
-## Creating Dockerfile (Multi-stage build)
-
-The Dockerfile is used to build a Docker image. The Docker image contains the Go web application and its dependencies. The Docker image is then used to create a Docker container.
-
-We will use a Multi-stage build to create the Docker image. The Multi-stage build is a feature of Docker that allows you to use multiple build stages in a single Dockerfile. This will reduce the size of the final Docker image and also secure the image by removing unnecessary files and packages.
-
-## Containerization
-
-Containerization is the process of packaging an application and its dependencies into a container. The container is then run on a container platform such as Docker. Containerization allows you to run the application in a consistent environment, regardless of the underlying infrastructure.
-
-We will use Docker to containerize the Go web application. Docker is a container platform that allows you to build, ship, and run containers.
-
-Commands to build the Docker container:
-
-```bash
-docker build -t <your-docker-username>/go-web-app .
+```text
+Application repository (Go + UI)
+  └─ GitHub Actions: test, vet, vulnerability scan, multi-arch container build
+       └─ Docker Hub: immutable <commit-sha> tag
+            └─ automation updates Helm values in this DevOps repository
+                 └─ Argo CD reconciles Helm chart into Kubernetes
+                      └─ Traefik ingress serves the application
 ```
 
-Command to run the Docker container:
+The application repository is the sole source for application code. This repository owns deployment configuration. A change here does not run the application's build workflow, which prevents deployment-only CI loops.
 
-```bash
-docker run -p 8080:8080 <your-docker-username>/go-web-app
-```
+## GitHub Actions setup
 
-Command to push the Docker container to Docker Hub:
+In the **application** GitHub repository, configure:
 
-```bash
-docker push <your-docker-username>/go-web-app
-```
+| Setting | Name | Value |
+| --- | --- | --- |
+| Repository variable | `DOCKERHUB_USERNAME` | Your Docker Hub account username |
+| Repository secret | `DOCKERHUB_TOKEN` | Docker Hub access token with write access to the `devops-hub` repository |
+| Repository secret | `GITOPS_REPO_TOKEN` | Fine-grained GitHub PAT scoped only to `application-devops-pipeline`, with Contents read/write |
 
-## Continuous Integration (CI)
+Create tokens directly in Docker Hub and GitHub. Never paste token values into chat or commit them. The image is tagged with the full application commit SHA and built for `linux/amd64` and `linux/arm64`. Pull requests run validation without publishing. A push to `main` publishes only after validation and image scanning pass, then makes a bot commit to `helm/go-web-app-chart/values.yaml`.
 
-Continuous Integration (CI) is the practice of automating the integration of code changes into a shared repository. CI helps to catch bugs early in the development process and ensures that the code is always in a deployable state.
+Set the Helm image repository to `<DOCKERHUB_USERNAME>/devops-hub` once you choose the account. Do not enable ingress until a real DNS name and HTTPS issuer are configured.
 
-We will use GitHub Actions to implement CI for the Go web application. GitHub Actions is a feature of GitHub that allows you to automate workflows, such as building, testing, and deploying code.
+Create a public Docker Hub repository named `devops-hub` so Kubernetes can pull images without a registry secret. Apply `gitops/argocd/project.yaml` before `gitops/argocd/application.yaml`.
 
-The GitHub Actions workflow will run the following steps:
+## New application reuse
 
-- Checkout the code from the repository
-- Build the Docker image
-- Run the Docker container
-- Run tests
+To deploy a different application, create a chart under `helm/` or set this chart's image, port, probes, resources, labels, and ingress values for the new workload. Add a separate Argo CD Application pointing at that chart. Keep application CI in its own source repository, publish immutable tags, and grant its workflow write access only to the deployment repository. Avoid sharing application source between repositories.
 
-## Continuous Deployment (CD)
+## Operations
 
-Continuous Deployment (CD) is the practice of automatically deploying code changes to a production environment. CD helps to reduce the time between code changes and deployment, allowing you to deliver new features and fixes to users faster.
+- Check rollout: `kubectl -n devops-hub rollout status deployment/devops-hub`
+- Inspect app: `kubectl -n devops-hub get pods,svc,ingress`
+- Inspect GitOps: `argocd app get devops-hub`
+- Roll back: revert the image tag update commit in Git; Argo CD restores the previous desired image. `kubectl rollout undo` is temporary because GitOps will reconcile back to Git.
+- Public cloud candidate, cost controls, HTTPS and cleanup: [CLOUD-SETUP.md](CLOUD-SETUP.md).
 
-We will use Argo CD to implement CD for the Go web application. Argo CD is a declarative, GitOps continuous delivery tool for Kubernetes. It allows you to deploy applications to Kubernetes clusters using Git as the source of truth.
+## Troubleshooting
 
-The Argo CD application will deploy the Go web application to a Kubernetes cluster. The application will be automatically synced with the Git repository, ensuring that the application is always up to date.
+- `ImagePullBackOff`: confirm the Docker Hub repository is public, the tag exists, and Helm has the correct username, repository, and tag.
+- Probe failures: inspect `kubectl -n devops-hub logs deployment/devops-hub` and check `/healthz` and `/readyz` through a port-forward.
+- Ingress returns 404: confirm DNS points to the VM, OCI permits 80/443, chart ingress is enabled, and its class is `traefik`.
+- Argo CD reports `OutOfSync`: inspect `argocd app diff devops-hub`; verify repo URL, branch, chart path, and Helm output.
+- GitHub workflow cannot push a tag update: check that the fine-grained PAT grants Contents read/write on only the DevOps repo and that branch rules permit the bot.
+- OCI reports insufficient capacity: do not choose a paid shape. Retry later in an eligible home-region availability domain if available.
 
-## Conclusion
+## Attribution and license
 
+This project builds on the upstream Apache-2.0 Go web application and DevOps examples by Mohammed Farhan and the original maintainers credited in the repository history. The Apache License is retained. The UI, current routes and license notices remain in the application repository. Deployment material was adapted for this project's two-repository layout and free-tier constraints.
 
+## Interview walkthrough
 
-
-
+Explain the separation of concerns: an app commit runs tests and static checks, then publishes an immutable multi-architecture image; a narrowly scoped token updates a separate deployment repository; Argo CD sees that Git change and reconciles the Helm release; Kubernetes probes and resource/security settings control the running workload. The GitOps commit is the audit trail and the rollback point.

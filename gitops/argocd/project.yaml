@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: devops-hub
+  namespace: argocd
+spec:
+  description: Deploy the DevOps Hub Helm release from its deployment repository.
+  sourceRepos:
+    - https://github.com/mohammedfarhan2209-jpg/application-devops-pipeline.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: devops-hub
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: apps
+      kind: Deployment
+    - group: ""
+      kind: Service
+    - group: networking.k8s.io
+      kind: Ingress
